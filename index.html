@@ -1,0 +1,265 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Skuter Selamat</title>
+<meta name="claude:search" content="Game edukasi 2D berkendara skuter di jalan bergelombang dengan kuis keselamatan dan rambu lalu lintas. Ada modul materi serta stage perkotaan dan pegunungan.">
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;800&display=swap" rel="stylesheet">
+<style>
+:root{--card:#fff;--ink:#173a52;--soft:#e8f4fb;color-scheme:light}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--card:#14293a;--ink:#eaf6ff;--soft:#21405a;color-scheme:dark}}
+:root[data-theme=dark]{--card:#14293a;--ink:#eaf6ff;--soft:#21405a;color-scheme:dark}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%;overflow:hidden}
+body{font:500 16px/1.4 'Baloo 2',system-ui,sans-serif;color:var(--ink);background:#8fd6f5;touch-action:manipulation;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+canvas{position:fixed;inset:0;width:100%;height:100%}
+.layer{position:fixed;inset:0;display:none;overflow:auto;padding:calc(12px + env(safe-area-inset-top)) 12px calc(12px + env(safe-area-inset-bottom))}
+.layer.on{display:flex}
+.card{margin:auto;background:var(--card);border-radius:24px;border:4px solid #ffc53d;padding:18px;width:min(520px,100%);text-align:center;box-shadow:0 8px 0 #0002}
+h1{font-size:clamp(32px,9vw,52px);line-height:1;font-weight:800;margin-bottom:6px}
+h2{font-weight:800;margin-bottom:8px}
+button{font:800 17px 'Baloo 2',system-ui,sans-serif;border:0;border-radius:14px;padding:10px 16px;cursor:pointer;background:var(--soft);color:var(--ink);box-shadow:0 4px 0 #0003}
+button:active{transform:translateY(3px);box-shadow:none}
+button:focus-visible{outline:3px solid #e8483f;outline-offset:2px}
+button.go{background:#e8483f;color:#fff}
+.col{display:grid;gap:10px;margin-top:12px}
+.row{display:flex;gap:10px;justify-content:center;margin-top:12px}
+#text{text-align:left;min-height:170px;background:var(--soft);border-radius:16px;padding:14px}
+#text li{margin:6px 0 0 18px}
+#opts button{text-align:left}
+#opts .ok{background:#2eaf5d;color:#fff}
+#opts .no{background:#d93a3a;color:#fff}
+#sign svg{width:96px;height:96px}
+#hud,#pad{position:fixed;left:10px;right:10px;display:none;justify-content:space-between;gap:8px;pointer-events:none}
+#hud{top:calc(8px + env(safe-area-inset-top));align-items:center}
+#hud>*{background:var(--card);border-radius:30px;padding:5px 12px;font-weight:800}
+#hud button,#pad button{pointer-events:auto}
+#pad{bottom:calc(14px + env(safe-area-inset-bottom))}
+#pad button{width:92px;height:70px;font-size:32px;background:var(--card);touch-action:none}
+</style>
+</head>
+<body>
+<canvas id="c" aria-label="Lintasan permainan"></canvas>
+<p id="nojs" style="position:fixed;z-index:9;left:8px;right:8px;top:calc(48px + env(safe-area-inset-top));padding:12px;background:#fff;color:#b00;border-radius:12px;text-align:center">JavaScript belum berjalan. Buka game ini di Chrome atau Safari.</p>
+<div id="hud"><span id="score"></span><span id="time"></span><span id="lives"></span><button id="pauseBtn" aria-label="Jeda">⏸</button></div>
+<div id="pad"><button id="bl" aria-label="Rem atau mundur">◀</button><button id="br" aria-label="Maju">▶</button></div>
+
+<section class="layer on" id="menu"><div class="card">
+<h1>Skuter Selamat</h1><p>Berkendara tertib, sampai tujuan dengan aman.</p>
+<div class="col"><button class="go" data-go="stages">▶ Main</button><button data-go="materi">📘 Materi</button></div>
+</div></section>
+
+<section class="layer" id="materi"><div class="card">
+<h2 id="mtitle"></h2><div id="text" aria-live="polite"></div>
+<div class="row"><button id="prev">‹ Sebelumnya</button><span id="page"></span><button id="next">Berikutnya ›</button></div>
+<div class="row"><button data-go="menu">Menu utama</button></div>
+</div></section>
+
+<section class="layer" id="stages"><div class="card">
+<h2>Pilih rute</h2><p>Jawab 5 soal dan capai garis finis dalam 3 menit.</p>
+<div class="col"><button data-stage="0">🏙️ Perkotaan (mudah)</button><button data-stage="1">⛰️ Pegunungan (menanjak)</button><button data-go="menu">Menu utama</button></div>
+</div></section>
+
+<section class="layer" id="quiz"><div class="card">
+<p id="qtime"></p><div id="sign"></div><h2 id="q"></h2><div class="col" id="opts"></div>
+<p id="fb" aria-live="assertive"></p><div class="row"><button class="go" id="cont">Lanjut jalan</button></div>
+</div></section>
+
+<section class="layer" id="pause"><div class="card"><h2>Dijeda</h2>
+<div class="col"><button class="go" id="resume">Lanjutkan</button><button data-go="menu">Menu utama</button></div></div></section>
+
+<section class="layer" id="end"><div class="card"><h2 id="etitle"></h2><div id="stars" style="font-size:40px"></div><p id="sum"></p>
+<div class="col"><button class="go" id="again">Main lagi</button><button data-go="menu">Menu utama</button></div></div></section>
+
+<script>
+addEventListener('error',e=>{const d=document.createElement('p');d.textContent='Galat: '+e.message+' (baris '+e.lineno+')';
+ d.style.cssText='position:fixed;z-index:9;left:8px;right:8px;top:60px;padding:8px;background:#fff;color:#b00';document.body.append(d)});
+</script>
+<script>
+document.getElementById('nojs').remove();
+const $=id=>document.getElementById(id), cv=$('c'), g=cv.getContext('2d');
+const MATERI=[
+['Keselamatan: perlengkapan','Pengendara <b>dan</b> penumpang motor wajib memakai helm berstandar SNI.',['Kaitkan tali helm sampai berbunyi klik.','Pakai jaket, sarung tangan, celana panjang, dan sepatu.']],
+['Keselamatan: sebelum jalan','Pengendara motor wajib punya SIM C, usia minimal 17 tahun.',['Cek rem, ban, lampu, spion, dan klakson.','Jangan berkendara saat mengantuk.']],
+['Keselamatan: di jalan','Jaga jarak minimal sekitar 3 detik dari kendaraan depan.',['Batas umum: 50 km/jam di perkotaan, 30 km/jam di permukiman.','Nyalakan lampu utama, juga pada siang hari.']],
+['Etika: hormati sesama','Utamakan pejalan kaki di zebra cross.',['Berhenti di belakang garis henti.','Trotoar hanya untuk pejalan kaki.','Beri jalan ambulans dan pemadam kebakaran.']],
+['Etika: sikap berkendara','Sabar dan tertib lebih penting daripada cepat.',['Jangan memakai ponsel saat berkendara.','Nyalakan sein sebelum belok atau pindah lajur.','Klakson seperlunya. Darurat: hubungi 112.']]];
+
+const sv=s=>`<svg viewBox="0 0 100 100" role="img" aria-label="rambu">${s}</svg>`;
+const ring=t=>sv(`<circle cx="50" cy="50" r="43" fill="#fff" stroke="#d62828" stroke-width="10"/>${t}`);
+const diamond=t=>sv(`<path d="M50 4L96 50 50 96 4 50Z" fill="#ffd21f" stroke="#111" stroke-width="4"/>${t}`);
+const txt=(t,y,s)=>`<text x="50" y="${y}" font-size="${s}" font-weight="900" text-anchor="middle" fill="#111">${t}</text>`;
+const slash='<path d="M20 20L80 80" stroke="#d62828" stroke-width="9"/>';
+/* [soal, [jawaban benar, pengecoh...], penjelasan, gambar] */
+const BANK=[[
+['Apa arti rambu ini?',['Dilarang parkir','Area parkir','Dilarang berhenti','Dilarang masuk'],'Huruf P dicoret berarti dilarang parkir.',ring(txt('P',69,54)+slash)],
+['Lampu lalu lintas kuning menyala. Apa tindakanmu?',['Kurangi laju dan bersiap berhenti','Tancap gas','Bunyikan klakson','Belok mendadak'],'Kuning adalah peringatan untuk bersiap berhenti.'],
+['Siapa yang wajib memakai helm SNI?',['Pengendara dan penumpang','Pengendara saja','Penumpang saja','Hanya saat di jalan raya'],'Keduanya wajib, sedekat apa pun tujuannya.'],
+['Apa arti rambu ini?',['Dilarang masuk','Jalan satu arah','Wajib berhenti sebentar','Ada perbaikan jalan'],'Lingkaran merah bergaris putih berarti dilarang masuk.',sv('<circle cx="50" cy="50" r="46" fill="#d62828"/><path d="M22 50H78" stroke="#fff" stroke-width="15"/>')],
+['Ada pejalan kaki di zebra cross. Kamu harus…',['Berhenti dan beri jalan','Klakson agar cepat','Menghindar lewat trotoar','Tetap melaju'],'Pejalan kaki di zebra cross diutamakan.']],
+[
+['Apa arti rambu ini?',['Peringatan tanjakan atau turunan','Jalan licin','Jembatan sempit','Dilarang menyalip'],'Belah ketupat kuning adalah peringatan.',diamond('<path d="M22 68H78V34Z" fill="#111"/>')],
+['Saat turunan panjang, cara yang aman adalah…',['Gunakan rem dan engine brake, laju pelan','Matikan mesin','Netralkan gigi','Tarik rem depan sekuatnya'],'Engine brake membantu agar rem tidak cepat panas.'],
+['Apa arti rambu ini?',['Batas kecepatan maksimal 40 km/jam','Kecepatan minimal 40 km/jam','Jarak 40 meter','Beban maksimal 40 ton'],'Angka dalam lingkaran merah adalah batas maksimal.',ring(txt('40',63,38))],
+['Di tikungan tajam yang tertutup tebing, kamu sebaiknya…',['Pelan dan tetap di lajur sendiri','Menyalip cepat','Ambil lajur lawan','Mematikan lampu'],'Kendaraan dari arah lawan mungkin tidak terlihat.'],
+['Apa yang dilarang saat berkendara?',['Memakai ponsel','Melihat spion','Menyalakan sein','Menyalakan lampu'],'Ponsel memecah konsentrasi.']]];
+
+let S, state='menu', page=0, keys={l:0,r:0}, W=800, H=450, scale=1, last=0;
+function show(id){document.querySelectorAll('.layer').forEach(e=>e.classList.toggle('on',e.id===id));
+ state=id||'play'; keys.l=keys.r=0;
+ const run=S&&['play','quiz','pause'].includes(state);
+ $('hud').style.display=$('pad').style.display=run?'flex':'none';
+ if(id==='menu')S=null;}
+function mat(){const [t,p,li]=MATERI[page];$('mtitle').textContent=t;
+ $('text').innerHTML=`<p>${page<3?'🛵':'🤝'} ${p}</p><ul>${li.map(x=>`<li>${x}</li>`).join('')}</ul>`;
+ $('page').textContent=`${page+1}/${MATERI.length}`;$('prev').disabled=!page;$('next').disabled=page===MATERI.length-1;}
+$('prev').onclick=()=>{page--;mat()};$('next').onclick=()=>{page++;mat()};
+document.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>show(b.dataset.go));
+document.querySelectorAll('[data-stage]').forEach(b=>b.onclick=()=>start(+b.dataset.stage));
+mat();
+
+const LEN=9000;
+function ground(x){const m=S?S.n:0, ramp=Math.min(1,Math.max(0,(x-200)/500));
+ return H-130+ramp*(Math.sin(x/(m?230:320))*(m?55:28)+Math.sin(x/(m?97:137))*(m?18:9));}
+function start(n){S={n,x:80,v:0,score:0,lives:3,time:180,q:0,right:0,coins:[]};
+ for(let x=350;x<LEN-150;x+=170)S.coins.push(x);
+ show();hud();}
+function hud(){$('score').textContent='⭐ '+S.score;$('time').textContent='⏱ '+Math.ceil(S.time);
+ $('lives').textContent='❤️'.repeat(S.lives)+'🤍'.repeat(3-S.lives);}
+let qt=0,answered=false,cur;
+const gate=i=>900+i*1700;
+function ask(){cur=BANK[S.n][S.q];answered=false;qt=25;S.v=0;show('quiz');
+ $('sign').innerHTML=cur[3]||'';$('q').textContent=cur[0];$('fb').textContent='';$('cont').hidden=true;$('opts').innerHTML='';
+ cur[1].map(t=>[Math.random(),t]).sort((a,b)=>a[0]-b[0]).forEach(([,t],i)=>{
+  const b=document.createElement('button');b.textContent='ABCD'[i]+'. '+t;b.dataset.t=t;b.onclick=()=>answer(b);$('opts').append(b);});}
+function answer(b){if(answered)return;answered=true;
+ const ok=b&&b.dataset.t===cur[1][0];
+ [...$('opts').children].forEach(o=>{o.disabled=true;if(o.dataset.t===cur[1][0]){o.className='ok';o.textContent='✔ '+o.textContent}});
+ if(ok){S.score+=100;S.right++}else{S.lives--;if(b){b.className='no';b.textContent='✖ '+b.textContent}}
+ $('fb').textContent=(ok?'Benar! +100. ':b?'Belum tepat, nyawa berkurang. ':'Waktu habis, nyawa berkurang. ')+cur[2];
+ S.q++;$('cont').hidden=false;$('cont').textContent=S.lives?'Lanjut jalan':'Lihat hasil';hud();}
+$('cont').onclick=()=>S.lives?show():finish(false,'Nyawa habis');
+function finish(win,why){const n=S.n;show('end');$('hud').style.display=$('pad').style.display='none';
+ if(win)S.score+=S.lives*50+Math.floor(S.time);
+ $('etitle').textContent=win?'Rute selesai!':'Game over: '+why;
+ const st=win?Math.max(1,S.right>=5?3:S.right>=4?2:1):0;
+ $('stars').textContent='★'.repeat(st)+'☆'.repeat(3-st);
+ $('sum').textContent=`${n?'Pegunungan':'Perkotaan'}. Skor ${S.score}. Jawaban benar ${S.right} dari 5.`;
+ $('again').onclick=()=>start(n);}
+function pause(){if(state==='play')show('pause');else if(state==='pause')show()}
+$('pauseBtn').onclick=pause;$('resume').onclick=pause;
+const KM={ArrowLeft:'l',ArrowRight:'r'};
+addEventListener('keydown',e=>{if(KM[e.key]){keys[KM[e.key]]=1;e.preventDefault()}if(e.key==='Escape'||e.key==='p')pause()});
+addEventListener('keyup',e=>{if(KM[e.key])keys[KM[e.key]]=0});
+for(const [id,k] of [['bl','l'],['br','r']]){const b=$(id);
+ b.onpointerdown=e=>{b.setPointerCapture(e.pointerId);keys[k]=1};
+ b.onpointerup=b.onpointercancel=b.onlostpointercapture=()=>keys[k]=0;b.oncontextmenu=e=>e.preventDefault();}
+addEventListener('blur',()=>keys.l=keys.r=0);
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&state==='play')pause()});
+
+function resize(){const w=innerWidth,h=innerHeight,d=devicePixelRatio||1;scale=Math.min(h/450,w/560);W=w/scale;H=h/scale;
+ cv.width=w*d;cv.height=h*d;g.setTransform(d*scale,0,0,d*scale,0,0);}
+addEventListener('resize',resize);resize();
+
+function box(c,x,y,w,h){g.fillStyle=c;g.fillRect(x,y,w,h)}
+function dot(c,x,y,r){g.fillStyle=c;g.beginPath();g.arc(x,y,r,0,7);g.fill()}
+function poly(c,p){g.fillStyle=c;g.beginPath();p.forEach(([x,y],i)=>i?g.lineTo(x,y):g.moveTo(x,y));g.fill()}
+function scenery(cam){
+ const m=S?S.n:0;box(m?'#bde8ff':'#8fd6f5',0,0,W,H);dot('#ffe066',W-80,90,30);
+ const layer=(speed,gap,draw)=>{const o=cam*speed;for(let i=Math.floor(o/gap)-1;i*gap-o<W+gap;i++)draw(i*gap-o,Math.abs(i*7919%97))};
+ layer(.08,190,(x,r)=>{dot('#fff',x,70+r%50,18);dot('#fff',x+22,66+r%50,24);dot('#fff',x+46,72+r%50,16)});
+ if(m){layer(.2,210,(x,r)=>{const t=H-330+r;poly('#6fa8bd',[[x-170,H],[x,t],[x+170,H]]);poly('#fff',[[x-30,t+38],[x,t],[x+30,t+38]])});
+  layer(.45,75,(x,r)=>poly(r%2?'#3f9b62':'#2f8554',[[x-28,H-120],[x,H-230+r%40],[x+28,H-120]]));}
+ else{layer(.2,80,(x,r)=>box('#a9cfe3',x,H-290+r,62,300));
+  layer(.45,115,(x,r)=>{const c=['#ff9f6e','#ffd166','#7ccba2','#c3a6ff'][r%4],t=H-240+r%60;box(c,x,t,86,300);
+   for(let a=0;a<3;a++)for(let b=0;b<3;b++)box('#fff9',x+12+a*24,t+14+b*28,14,16)});}
+}
+function scooter(x,y,a,spin){g.save();g.translate(x,y);g.rotate(a);
+ for(const wx of[-28,28]){dot('#222',wx,-13,13);dot('#cfd8dc',wx,-13,5);g.strokeStyle='#666';g.beginPath();g.moveTo(wx,-13);g.lineTo(wx+Math.cos(spin)*11,-13+Math.sin(spin)*11);g.stroke()}
+ poly('#e8483f',[[-42,-24],[-30,-42],[0,-40],[6,-20],[20,-22],[24,-52],[34,-50],[40,-18],[10,-12],[-14,-14]]);
+ box('#333',-32,-47,30,7);box('#333',20,-60,18,5);dot('#ffe066',37,-46,4);
+ poly('#27496d',[[-20,-48],[10,-46],[18,-18],[8,-18],[0,-38],[-20,-40]]);
+ poly('#ffb02e',[[-22,-47],[-14,-80],[2,-80],[4,-47]]);
+ poly('#f1b58b',[[-6,-74],[24,-61],[22,-55],[-8,-64]]);
+ dot('#f1b58b',-3,-91,12);dot('#1f8a9e',-5,-96,14);box('#1f8a9e',-19,-97,14,14);box('#bfefff',1,-97,11,6);
+ g.restore();}
+let spin=0;
+function loop(t){const dt=Math.min(.033,(t-last)/1000||0);last=t;
+ if(state==='play'){
+  const slope=(ground(S.x+10)-ground(S.x-10))/20;
+  S.v+=((keys.r?420:0)-(keys.l?380:0)+slope*330-S.v*1.3)*dt;
+  if(!keys.l&&!keys.r&&Math.abs(S.v)<12)S.v=0;
+  S.x+=S.v*dt/Math.hypot(1,slope);spin+=S.v*dt/13;
+  if(S.x<80){S.x=80;S.v=0}
+  S.time-=dt;
+  S.coins=S.coins.filter(c=>Math.abs(c-S.x)>30||(S.score+=10,false));
+  hud();
+  if(S.q<5&&S.x>=gate(S.q)){S.x=gate(S.q);ask()}
+  else if(S.x>=LEN)finish(true);
+  else if(S.time<=0)finish(false,'waktu habis');
+ }else if(state==='quiz'&&!answered){qt-=dt;$('qtime').textContent=`Soal ${S.q+1} dari 5, sisa ${Math.max(0,Math.ceil(qt))} detik`;if(qt<=0)answer()}
+
+ const x=S?S.x:t/12, px=Math.min(220,W*.3), cam=x-px;
+ scenery(cam);
+ const road=(c,off)=>{const p=[[0,H]];for(let i=0;i<=W+12;i+=12)p.push([i,ground(cam+i)+off]);p.push([W+12,H]);poly(c,p)};
+ road('#5fbf55',-8);road('#4a5260',0);
+ for(let i=-(cam%70);i<W;i+=70){g.strokeStyle='#fff';g.lineWidth=4;g.beginPath();g.moveTo(i,ground(cam+i)+24);g.lineTo(i+30,ground(cam+i+30)+24);g.stroke()}
+ g.lineWidth=2;
+ if(S){
+  S.coins.forEach(c=>{const i=c-cam;if(i>-20&&i<W+20){const y=ground(c)-38;dot('#e89b00',i,y,11);dot('#ffd83d',i,y,8)}});
+  g.textAlign='center';g.font='800 24px sans-serif';
+  for(let n=S.q;n<5;n++){const i=gate(n)+55-cam,y=ground(gate(n)+55);box('#555',i-3,y-70,6,70);box('#ffb02e',i-20,y-100,40,38);g.fillStyle='#222';g.fillText('?',i,y-73)}
+  const f=LEN+50-cam,y=ground(LEN+50);box('#555',f,y-130,6,130);for(let a=0;a<24;a++)box((a+(a/6|0))%2?'#111':'#fff',f+6+(a%6)*12,y-130+(a/6|0)*12,12,12);
+ }
+ const a=Math.atan((ground(x+28)-ground(x-28))/56);
+ scooter(px,(ground(x+28)+ground(x-28))/2,a,S?spin:t/150);
+ requestAnimationFrame(loop);}
+requestAnimationFrame(loop);
+</script>
+<button id="mute" aria-pressed="false" style="position:fixed;z-index:5;left:50%;transform:translateX(-50%);bottom:calc(8px + env(safe-area-inset-bottom))">🔊 Suara</button>
+<script>
+let AC,out,eng,engGain,muted=false,step=0;
+function unlock(){
+ if(!AC){const A=window.AudioContext||window.webkitAudioContext;if(!A)return;
+  AC=new A();out=AC.createGain();out.connect(AC.destination);out.gain.value=muted?0:1;
+  eng=AC.createOscillator();eng.type='sawtooth';eng.frequency.value=55;
+  const f=AC.createBiquadFilter();f.frequency.value=400;engGain=AC.createGain();engGain.gain.value=0;
+  eng.connect(f).connect(engGain).connect(out);eng.start();}
+ if(AC.state!=='running')AC.resume();}
+addEventListener('pointerdown',unlock,true);addEventListener('keydown',unlock,true);
+function tone(n,dur,vol=.08,type='triangle',delay=0){if(!AC||muted)return;
+ const t=AC.currentTime+delay,o=AC.createOscillator(),v=AC.createGain();
+ o.type=type;o.frequency.value=440*2**((n-69)/12);
+ v.gain.setValueAtTime(vol,t);v.gain.exponentialRampToValueAtTime(.001,t+dur);
+ o.connect(v).connect(out);o.start(t);o.stop(t+dur);}
+const jingle=(notes,gap,type)=>notes.forEach((n,i)=>tone(n,gap*2,.12,type,i*gap));
+/* 0 = jeda */
+const LAGU={menu:[72,0,76,0,79,0,76,0,74,0,77,0,81,0,77,0],
+ kota:[72,76,79,76,81,79,76,0,74,77,81,77,79,76,74,0],
+ gunung:[67,0,71,74,79,0,74,0,69,0,72,76,81,0,76,0],
+ kuis:[60,0,0,0,63,0,0,0,60,0,0,0,66,0,0,0]};
+setInterval(()=>{if(!AC)return;step++;
+ const drive=state==='play'&&S;
+ engGain.gain.setTargetAtTime(drive?.025+Math.abs(S.v)/9000:0,AC.currentTime,.05);
+ if(drive)eng.frequency.setTargetAtTime(55+Math.abs(S.v)*.3,AC.currentTime,.08);
+ if(state==='pause'||state==='end')return;
+ const m=state==='quiz'?'kuis':state==='play'?(S.n?'gunung':'kota'):'menu',n=LAGU[m][step%16];
+ if(n)tone(n,.22,.05,m==='kota'?'square':'triangle');
+ if(m!=='kuis'&&step%4===0)tone([48,53,55,48][(step>>4)%4],.3,.1,'sine');
+ if(step%6===0&&((drive&&S.time<=10)||(state==='quiz'&&!answered&&qt<=5)))tone(96,.08,.12,'square');
+},160);
+const hud0=hud;let koin=0,game=null;
+hud=()=>{hud0();if(S===game&&S.coins.length<koin)jingle([88,95],.06,'square');game=S;koin=S.coins.length;};
+const ask0=ask;ask=()=>{ask0();jingle([79,84],.14,'sine')};
+const answer0=answer;answer=b=>{if(answered)return;const r=S.right;answer0(b);
+ S.right>r?jingle([72,76,79,84],.09,'triangle'):jingle([55,51,46],.16,'sawtooth')};
+const finish0=finish;finish=(win,why)=>{finish0(win,why);
+ win?jingle([72,72,72,76,79,76,79,84],.14,'square'):jingle([67,63,60,55],.28,'sawtooth')};
+document.addEventListener('click',e=>{if(e.target.closest('[data-go],[data-stage],#prev,#next,#resume'))tone(84,.08,.08,'sine')});
+$('mute').onclick=()=>{muted=!muted;if(out)out.gain.value=muted?0:1;
+ $('mute').textContent=muted?'🔇 Senyap':'🔊 Suara';$('mute').setAttribute('aria-pressed',muted);$('mute').blur();};
+document.addEventListener('visibilitychange',()=>{if(AC)document.hidden?AC.suspend():AC.resume()});
+</script>
+</body>
+</html>
